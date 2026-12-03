@@ -429,3 +429,61 @@ por apellido) es informativo: ZAP señala que el parámetro `lastName` se
 refleja en el valor del campo, pero las reglas activas de XSS no lograron
 inyectar código porque Thymeleaf escapa el valor. Se clasifica como falso
 positivo y queda como caso del plan de pentest.
+
+---
+
+## Persona 3 — Seguridad de IaC y gestión de vulnerabilidades (02/12/2026)
+
+### 1. Análisis de infraestructura como código
+
+**Entregable:** Integración de Checkov y Trivy en el pipeline DevSecOps.
+
+**Resultado observado:**
+- Análisis histórico de Checkov: 141 controles aprobados y 40 fallidos.
+- Ejecución del job `iac` con bloqueo ante incumplimientos de seguridad.
+- Endurecimiento de los manifiestos Kubernetes y documentación de excepciones para Kind.
+- Pipeline final con seis trabajos exitosos: secretos, sast, sca, build, dast e iac.
+
+**Evidencias:**
+- [Bloqueo del job IaC](iac/33-iac-checkov-antes.PNG)
+- [Resultado intermedio de Checkov](iac/36-iac-checkov-despues.PNG)
+- [Pipeline final exitoso](iac/47-pipeline-exitoso.png)
+- [Ejecución de Spring PetClinic](iac/37-petclinic-local.PNG)
+- [Pods de Kubernetes](iac/38-get-pods.PNG)
+- [Verificación de salud](iac/39-health-k.PNG)
+
+### 2. Dependency-Track
+
+**Entregable:** Análisis de componentes mediante SBOM CycloneDX y política de licencias.
+
+**Resultado observado:**
+- Proyecto Spring PetClinic 1.0.0 registrado.
+- SBOM importado con 95 componentes identificados.
+- Política `PetClinic - Control de licencias` configurada con estado Warn.
+- Las fuentes NVD y GitHub Advisories continuaban sincronizándose al momento de recopilar la evidencia.
+- No se reportaban vulnerabilidades ni violaciones de políticas en ese momento; estos resultados no constituyen una certificación de ausencia de riesgos.
+
+**Evidencias:**
+- [Proyecto y componentes](dependency-track/45-dependency-track-proyecto.png)
+- [Política de licencias](dependency-track/46-dependency-track-politica.png)
+
+### 3. DefectDojo
+
+**Entregable:** Centralización y tratamiento de hallazgos de seguridad.
+
+**Resultado observado:**
+- Producto Spring PetClinic y compromiso CI/CD creados.
+- Importación de Checkov y Trivy de la versión corregida: cero hallazgos registrados.
+- Importación independiente del análisis histórico de Checkov: 40 hallazgos de severidad media.
+- Hallazgo #33 (`CKV_K8S_12`, Memory requests should be set) documentado y cerrado tras verificar su corrección con Checkov 3.4.14.
+- Permanecen 39 hallazgos activos del análisis histórico, pendientes de clasificación individual. No representan necesariamente vulnerabilidades vigentes.
+
+**Evidencias:**
+- [Producto en DefectDojo](defectdojo/40-dojo.PNG)
+- [Hallazgo #33 inactivo](defectdojo/44-defecdjo.PNG)
+
+### 4. Limitación de publicación
+
+Los reportes fueron cargados manualmente en Dependency-Track y DefectDojo. No se implementó un job de publicación automática desde GitHub Actions hacia estas instalaciones locales. Esta limitación se declara expresamente para no confundir carga manual con automatización del pipeline.
+
+**Pipeline:** https://github.com/f-magdiel/spring-petclinic/actions/runs/46974464044
