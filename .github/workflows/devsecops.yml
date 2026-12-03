@@ -191,7 +191,7 @@ jobs:
           persist-credentials: false
 
       - name: Descargar el JAR analizado por sca
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: petclinic-jar
           path: target
@@ -229,7 +229,7 @@ jobs:
           persist-credentials: false
 
       - name: Descargar la imagen construida por build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: petclinic-image
           path: ${{ runner.temp }}
@@ -296,7 +296,7 @@ jobs:
           persist-credentials: false
 
       - name: Descargar imagen construida por build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: petclinic-image
           path: ${{ runner.temp }}
