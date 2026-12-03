@@ -10,6 +10,9 @@ on:
     paths:
       - 'k8s/**'
 
+permissions:
+  contents: read
+
 jobs:
   deploy-and-test-cluster:
     runs-on: ubuntu-latest
@@ -19,9 +22,10 @@ jobs:
 
       - name: Create k8s Kind Cluster
         uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
-
+      
       - name: Deploy application
         run: |
+          kubectl apply -f k8s/namespace.yml
           kubectl apply -f k8s/
 
       - name: Wait for Pods to be ready

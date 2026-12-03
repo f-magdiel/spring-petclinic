@@ -35,15 +35,15 @@ El equipo tomó **Spring PetClinic**, una aplicación web de ejemplo en Spring B
 
 - **Diseño:** arquitectura de componentes y de despliegue, DFD con cuatro límites de confianza, clasificación de datos en cuatro niveles y 22 requisitos OWASP ASVS 4.0.3, más 3 de configuración, dependencias y registro.
 - **Modelo de amenazas:** 16 amenazas STRIDE en OWASP Threat Dragon, con al menos una por categoría. Cada una tiene mitigación y está trazada a un requisito ASVS y a un control. Hoy hay 9 abiertas y 7 mitigadas.
-- **Pipeline en cada PR:** `secretos` (Gitleaks), `sast` (Semgrep, con SARIF), `sca` (Syft, Grype, licencias y VEX), `build` (imagen endurecida, no root) y `dast` (ZAP baseline contra una instancia propia). Cada etapa tiene un umbral documentado y **una evidencia de bloqueo real**. Faltan las etapas de IaC y de publicación en las plataformas de gestión.
+- **Pipeline en cada PR:** `secretos` (Gitleaks), `sast` (Semgrep, con SARIF), `sca` (Syft, Grype, licencias y VEX), `build` (imagen endurecida, no root) y `dast` (ZAP baseline contra una instancia propia). Cada etapa tiene un umbral documentado y **una evidencia de bloqueo real**. La etapa IaC está implementada y validada; queda pendiente automatizar la publicación hacia las plataformas locales de gestión.
 - **Guardrails:** permisos mínimos del token, todas las acciones fijadas por SHA y la rama `main` protegida con revisión obligatoria y seis checks requeridos.
 - **Dependencias:** las 55 vulnerabilidades del SBOM original se priorizaron con CVSS, EPSS, CISA KEV y alcanzabilidad. Ninguna estaba en KEV y solo una resultó P1. Se resolvieron todas: 54 con actualizaciones y 1 con VEX respaldado por una prueba. Hoy no hay vulnerabilidades abiertas.
-- **Remediación:** cuatro correcciones por PR con evidencia antes y después: Actuator expuesto, Spring Boot 4.1.2, Tomcat 11.0.29 y acciones por SHA.
+- **Remediación:** cinco correcciones por PR con evidencia antes y después: Actuator expuesto, Spring Boot 4.1.2, Tomcat 11.0.29 y acciones por SHA.
 - **Madurez (OWASP SAMM):** de 0.67 a 1.40, con 13 de 15 prácticas en su objetivo.
 
 **Riesgos abiertos de prioridad Alta:** la aplicación no autentica usuarios (T1, T14), no tiene protección CSRF (T4), no usa TLS (T8) y hay credenciales de desarrollo en los manifiestos (T11). El paso siguiente más importante es incorporar Spring Security y endurecer el despliegue en Kubernetes.
 
-**Estado del documento.** Las secciones marcadas como **PENDIENTE (Persona 3)** corresponden a IaC, Dependency-Track, DefectDojo y la quinta remediación. Las completa Persona 3 antes de la entrega.
+**Estado del documento.** Las actividades de IaC, quinta remediación, Dependency-Track y DefectDojo están documentadas. La publicación automatizada hacia las plataformas locales queda como trabajo pendiente.
 
 | Integrante | Rol | Fases |
 |:--------------------|:--------------------------------------------------------------|:-----------|
@@ -100,7 +100,7 @@ La aplicación se ejecuta en tres entornos:
 - Contiene solo el JAR que el pipeline escaneó y probó; es propiedad de root y el proceso no puede modificarlo.
 - `HEALTHCHECK` contra `/actuator/health`.
 
-El Deployment de Kubernetes todavía usa la imagen externa `dsyer/petclinic`; cambiarla es una tarea pendiente de IaC.
+El Deployment de Kubernetes utiliza la imagen propia petclinic:local, cargada en el clúster Kind
 
 ## Diagrama de flujo de datos
 
@@ -228,8 +228,8 @@ El workflow `.github/workflows/devsecops.yml` se ejecuta en cada pull request ha
 | `sca` | Syft, Grype, VEX y reporte de licencias | — | `sbom.cdx.json`, `license-report`, `petclinic-jar` y SARIF |
 | `build` | Docker con `infra/Dockerfile` | `secretos`, `sast` y `sca` | Artefacto `petclinic-image` |
 | `dast` | ZAP baseline con `.zap/rules.tsv` | `build` | Artefacto `zap-baseline` y resumen |
-| `iac` | Checkov y Trivy | `build` | **PENDIENTE (Persona 3)** |
-| Publicación | Dependency-Track y DefectDojo | Todos | **PENDIENTE (Persona 3)** |
+| `iac` | Checkov y Trivy | `build` | Artefacto `iac-reports` con resultados de seguridad de IaC e imagen Docker |
+| Publicación externa | Dependency-Track y DefectDojo | No automatizada | Importación manual documentada; job automático pendiente |
 
 ## Herramientas y justificación
 
@@ -348,11 +348,23 @@ Se analizó el SBOM original (Spring Boot 4.1.0) con Grype 0.121.3, EPSS, el cat
 
 La imagen de `infra/Dockerfile` ya se verifica en el pipeline: el job `build` falla si corre como root. En local se comprobó que corre con `uid=10001`, que `/actuator/health` responde `UP` y que el proceso no puede modificar el JAR.
 
-**PENDIENTE (Persona 3):**
+Se incorporó el job `iac` en GitHub Actions, integrando Checkov para el análisis de infraestructura como código y Trivy para evaluar vulnerabilidades de la imagen Docker.
 
-- Job `iac` con Checkov sobre `k8s/`, `docker-compose.yml`, `infra/Dockerfile` y los workflows, y Trivy sobre la imagen.
-- Reportes antes y después de corregir.
-- Publicación del SBOM en Dependency-Track con al menos una política configurada.
+El análisis histórico de Kubernetes, ejecutado con Checkov 3.4.14 sobre el commit `9a5d50c`, registró **141 controles aprobados y 40 fallidos**. La ejecución inicial del pipeline demostró que el job `iac` bloquea ante incumplimientos de seguridad. Durante las remediaciones se registró otra ejecución con 155 controles aprobados y 26 fallidos.
+
+Las correcciones incorporaron controles de seguridad de contenedores, restricciones de privilegios, límites de recursos, aislamiento mediante namespace y mejoras en la gestión de secretos. Se documentaron las excepciones `CKV_K8S_15` y `CKV_K8S_43` para el despliegue local en Kind, conservando el bloqueo para los demás controles aplicables.
+
+El pipeline final completó exitosamente los seis trabajos: `secretos`, `sast`, `sca`, `build`, `dast` e `iac`.
+
+**Dependency-Track:** se importó manualmente un SBOM CycloneDX al proyecto Spring PetClinic 1.0.0, identificando 95 componentes. Se configuró la política `PetClinic - Control de licencias`, con estado `Warn` y condición sobre GPL v3.0 only. El panel mostraba cero vulnerabilidades y cero violaciones de políticas; sin embargo, NVD y GitHub Advisories continuaban sincronizándose, por lo que los resultados eran provisionales.
+
+**Trivy:** el reporte JSON de la imagen Docker no registró vulnerabilidades en los objetivos Ubuntu 24.04 y Java analizados. Este resultado corresponde al alcance y filtros del reporte, sin implicar ausencia absoluta de riesgos.
+
+![Evidencia del bloqueo del job IaC](../evidencia/iac/33-iac-checkov-antes.PNG){width=90%}
+
+![Pipeline DevSecOps final exitoso](../evidencia/iac/47-pipeline-exitoso.png){width=90%}
+
+![Dependency-Track: componentes del proyecto](../evidencia/dependency-track/45-dependency-track-proyecto.png){width=90%}
 
 # Remediación y gestión de hallazgos
 
@@ -364,7 +376,7 @@ La imagen de `infra/Dockerfile` ya se verifica en el pipeline: el job `build` fa
 | 2 | Tomcat, Spring MVC, Jackson y PostgreSQL JDBC vulnerables | Grype | #3 | `sca` bloqueado con código 2 | Spring Boot 4.1.2; corrida #12 en verde |
 | 3 | Tomcat 11.0.27 con CVE corregidos en 11.0.29 | Grype | #16 | 9 CVE bloqueantes (captura 12) | Tomcat 11.0.29 (captura 14) |
 | 4 | Acciones con etiquetas mutables | Semgrep | #16 | `@v2` y `@v1` (captura 05) | Fijadas por SHA (captura 15) |
-| 5 | **PENDIENTE (Persona 3):** `securityContext` y límites en k8s, o credenciales en `docker-compose.yml` | Checkov | — | — | — |
+| 5 | Endurecimiento de manifiestos Kubernetes: privilegios, recursos, secretos y namespace | Checkov | #60 y #61, integrados mediante #58 | 40 controles fallidos en el análisis histórico | Manifiestos corregidos, excepciones justificadas y job `iac` exitoso |
 
 ![Grype bloquea el PR por Tomcat 11.0.27](../evidencia/12-sca-grype-bloqueo-tomcat.png){width=90%}
 
@@ -384,7 +396,15 @@ Toda excepción nueva entra por PR con su justificación y la aprobación de otr
 
 ## Gestión centralizada
 
-**PENDIENTE (Persona 3):** DefectDojo con los hallazgos importados, sin duplicados y con estados y excepciones, más la publicación automática desde el pipeline.
+Se implementó DefectDojo para centralizar los resultados del proyecto Spring PetClinic. Se creó el producto y un compromiso CI/CD, incorporando manualmente tres pruebas: Checkov sobre la versión corregida, Trivy sobre la imagen Docker y Checkov sobre una versión histórica.
+
+El reporte histórico de Checkov generó **40 hallazgos de severidad media**. Se documentó la remediación del hallazgo #33 (`CKV_K8S_12`, solicitudes de memoria de PostgreSQL), identificado en el commit `9a5d50c` y corregido en `d6b72b7`. La verificación con Checkov 3.4.14 produjo **1 control aprobado y 0 fallidos**, y el hallazgo fue marcado como inactivo.
+
+Los 39 hallazgos restantes pertenecen al análisis histórico y permanecen pendientes de clasificación individual. No deben interpretarse automáticamente como vulnerabilidades actuales.
+
+Los reportes fueron cargados manualmente en las plataformas locales. La publicación automática hacia Dependency-Track y DefectDojo no se implementó y queda registrada como limitación.
+
+![DefectDojo: hallazgo histórico cerrado](../evidencia/defectdojo/44-defecdjo.PNG){width=90%}
 
 Mientras tanto, los hallazgos se gestionan así:
 
@@ -449,7 +469,7 @@ La evaluación SAMM se repitió el 29 de noviembre de 2026 con las mismas 15 pr�
 | **Global** | **0.67** | **1.53** | **1.40** | 13 de 15 prácticas |
 
 - **Mayor salto: Diseño.** El modelo de amenazas, los requisitos y la arquitectura con límites de confianza pasaron de no existir a estar trazados y actualizados.
-- **Despliegue seguro (SD):** no alcanza el objetivo porque los manifiestos de k8s siguen sin endurecer y no hay escaneo de IaC.
+- **Despliegue seguro (SD):** La evaluación SAMM del 29 de noviembre registró SD = 1. Posteriormente se endurecieron los manifiestos Kubernetes y se incorporaron Checkov y Trivy con controles bloqueantes. Estas mejoras aún no se han incorporado a un nuevo cálculo formal de madurez
 - **Pruebas basadas en requisitos (RT):** no lo alcanzan porque faltan pruebas automatizadas de los requisitos ASVS y el pentest no se ha ejecutado.
 - Se añadió `SECURITY.md`, con el reporte privado de vulnerabilidades y los pasos de respuesta a incidentes.
 
@@ -465,10 +485,10 @@ La evaluación SAMM se repitió el 29 de noviembre de 2026 con las mismas 15 pr�
 ## Próximos pasos
 
 1. **Spring Security:** autenticación, autorización por roles y CSRF. Cierra T1, T4 y T14 y habilita el escaneo autenticado de ZAP.
-2. **Endurecer el despliegue:** imagen propia en k8s, `securityContext`, límites de recursos, TLS en un Ingress con HSTS y credenciales fuera del repositorio. Cierra T8, T11 y T13.
+2. **Endurecer el despliegue:** Completar el endurecimiento del despliegue: incorporar TLS mediante Ingress, revisar las credenciales de los entornos restantes y validar las configuraciones de seguridad en un entorno de producción
 3. **Cabeceras de seguridad:** CSP, `frame-ancestors`, `X-Content-Type-Options` y Permissions-Policy, y pasar sus reglas de ZAP a `FAIL`.
 4. **Pruebas automatizadas de los requisitos ASVS** de validación de entrada y ejecución del plan de pentest.
-5. **DefectDojo y Dependency-Track** como tablero central, para medir el tiempo de corrección.
+5. **DefectDojo y Dependency-Track** Automatizar la publicación de SBOM y reportes en Dependency-Track y DefectDojo, y completar la clasificación de hallazgos históricos.
 
 ## Declaración de uso de IA
 
