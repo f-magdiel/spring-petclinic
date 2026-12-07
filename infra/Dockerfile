@@ -10,7 +10,7 @@
 
 # JRE 17 sobre Ubuntu 24.04, fijada por digest del índice multiplataforma
 # (linux/amd64 en CI y linux/arm64 en equipos con Apple Silicon).
-FROM eclipse-temurin:17-jre-noble@sha256:ad806840ae514b83d3d8e3a00a5c1b7302fb0a6ae02bbbaf8a8bf1ffdf5367c6
+FROM eclipse-temurin:24-jre-noble@sha256:b416d02335e702b0403ff280de9475a3348e29382285969c9d4e17862ce632e7
 
 # Usuario de sistema sin shell de inicio ni directorio personal.
 RUN groupadd --system --gid 10001 petclinic \
